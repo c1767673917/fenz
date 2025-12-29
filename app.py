@@ -78,7 +78,7 @@ def calculate_groups():
 
 
 def assign_person_to_group(person_name):
-    """将人员分配到组，在满足规则的组中完全随机选择"""
+    """将人员分配到组 - 严格保证人数均衡，优化性别比例"""
     person = next((p for p in data['people'] if p['name'] == person_name), None)
     if not person or person['grouped']:
         return False
@@ -87,43 +87,25 @@ def assign_person_to_group(person_name):
         calculate_groups()
 
     num_groups = len(data['groups'])
-
-    # 计算当前最小组人数，用于控制组间人数差距
     group_sizes = [len(g) for g in data['groups']]
     min_size = min(group_sizes)
 
-    # 规则1：筛选出人数未超标的组（人数 <= 最小组人数 + 1）
-    available_groups = [i for i in range(num_groups) if group_sizes[i] <= min_size + 1]
+    # 规则1：严格只选人数最少的组（保证人数差距 <= 1）
+    smallest_groups = [i for i, size in enumerate(group_sizes) if size == min_size]
 
-    if not available_groups:
-        available_groups = list(range(num_groups))
+    # 规则2：在人数最少的组中，选择该性别人数最少的组
+    gender = person['gender']
+    if gender in ['男', '女']:
+        gender_counts = []
+        for i in smallest_groups:
+            count = sum(1 for p in data['groups'][i] if p['gender'] == gender)
+            gender_counts.append((i, count))
+        min_gender_count = min(c for _, c in gender_counts)
+        final_candidates = [i for i, c in gender_counts if c == min_gender_count]
+    else:
+        final_candidates = smallest_groups
 
-    # 规则2：在可用组中，筛选出男女比例较优的组
-    # 计算每组加入该人后的男女差距
-    gender_balanced_groups = []
-
-    for i in available_groups:
-        group = data['groups'][i]
-        males = sum(1 for p in group if p['gender'] == '男')
-        females = sum(1 for p in group if p['gender'] == '女')
-
-        # 模拟加入后的男女差距
-        if person['gender'] == '男':
-            diff_after = abs((males + 1) - females)
-        elif person['gender'] == '女':
-            diff_after = abs(males - (females + 1))
-        else:
-            diff_after = abs(males - females)
-
-        gender_balanced_groups.append((i, diff_after))
-
-    # 找出男女差距最小的值
-    min_diff = min(diff for _, diff in gender_balanced_groups)
-
-    # 筛选出差距在可接受范围内的组（最小差距 + 1 以内都可以）
-    final_candidates = [i for i, diff in gender_balanced_groups if diff <= min_diff + 1]
-
-    # 从符合条件的组中【完全随机】选择
+    # 从符合条件的组中随机选择
     selected_group = random.choice(final_candidates)
 
     person['grouped'] = True
@@ -284,14 +266,35 @@ def generate_qrcode():
 
 @app.route('/api/random_assign', methods=['POST'])
 def random_assign():
-    """随机分配所有未分组人员"""
+    """随机分配所有未分组人员 - 交替分配男女以保证性别均衡"""
     if not data['settings']['published']:
         return jsonify({'error': '请先发布分组'}), 400
 
     ungrouped = [p for p in data['people'] if not p['grouped']]
-    random.shuffle(ungrouped)
 
-    for person in ungrouped:
+    # 按性别分组并分别打乱
+    males = [p for p in ungrouped if p['gender'] == '男']
+    females = [p for p in ungrouped if p['gender'] == '女']
+    others = [p for p in ungrouped if p['gender'] not in ['男', '女']]
+
+    random.shuffle(males)
+    random.shuffle(females)
+    random.shuffle(others)
+
+    # 交替合并男女，保证分配时男女交替进入各组
+    alternating = []
+    mi, fi = 0, 0
+    while mi < len(males) or fi < len(females):
+        if mi < len(males):
+            alternating.append(males[mi])
+            mi += 1
+        if fi < len(females):
+            alternating.append(females[fi])
+            fi += 1
+    alternating.extend(others)
+
+    # 逐个分配
+    for person in alternating:
         assign_person_to_group(person['name'])
 
     socketio.emit('status_update', get_status())
