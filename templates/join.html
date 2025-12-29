@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人员抽奖分组 - 加入</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 1.8em;
+        }
+
+        .subtitle {
+            color: #999;
+            margin-bottom: 30px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            text-align: left;
+            margin-bottom: 8px;
+            color: #666;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 15px 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 1.1em;
+            transition: border-color 0.3s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .result {
+            margin-top: 30px;
+            padding: 30px;
+            border-radius: 16px;
+            display: none;
+        }
+
+        .result.success {
+            background: linear-gradient(135deg, rgba(17, 153, 142, 0.1) 0%, rgba(56, 239, 125, 0.1) 100%);
+            border: 2px solid #38ef7d;
+            display: block;
+        }
+
+        .result .group-number {
+            font-size: 4em;
+            font-weight: bold;
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .result .group-label {
+            font-size: 1.2em;
+            color: #11998e;
+            margin-top: 10px;
+        }
+
+        .error {
+            background: #fff0f0;
+            color: #e74c3c;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .error.show {
+            display: block;
+        }
+
+        .status-bar {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 15px 20px;
+            margin-bottom: 20px;
+            color: white;
+            display: flex;
+            justify-content: space-around;
+        }
+
+        .status-item {
+            text-align: center;
+        }
+
+        .status-item .number {
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+
+        .status-item .label {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+
+        .waiting {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+
+        .waiting .icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+        }
+
+        .name-list {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+        }
+
+        .name-option {
+            padding: 12px 15px;
+            cursor: pointer;
+            border-bottom: 1px solid #f0f0f0;
+            transition: background 0.2s;
+        }
+
+        .name-option:last-child {
+            border-bottom: none;
+        }
+
+        .name-option:hover {
+            background: #f5f5f5;
+        }
+
+        .name-option.selected {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+            border-left: 3px solid #667eea;
+        }
+
+        .name-option .gender {
+            float: right;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8em;
+        }
+
+        .name-option .gender.male {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .name-option .gender.female {
+            background: #fce4ec;
+            color: #c2185b;
+        }
+
+        .search-input {
+            margin-bottom: 0 !important;
+        }
+
+        .grouped-badge {
+            float: right;
+            background: #38ef7d;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="status-bar">
+            <div class="status-item">
+                <div class="number" id="totalCount">0</div>
+                <div class="label">总人数</div>
+            </div>
+            <div class="status-item">
+                <div class="number" id="groupedCount">0</div>
+                <div class="label">已分组</div>
+            </div>
+            <div class="status-item">
+                <div class="number" id="ungroupedCount">0</div>
+                <div class="label">未分组</div>
+            </div>
+        </div>
+
+        <div class="card" id="mainCard">
+            <div id="waitingSection" class="waiting" style="display: none;">
+                <div class="icon">⏳</div>
+                <h2>等待发布</h2>
+                <p style="margin-top: 10px;">分组活动尚未开始，请稍候...</p>
+            </div>
+
+            <div id="joinSection" style="display: none;">
+                <h1>加入分组</h1>
+                <p class="subtitle">请选择您的姓名</p>
+
+                <div class="form-group">
+                    <label>搜索姓名</label>
+                    <input type="text" id="searchInput" class="search-input" placeholder="输入姓名搜索...">
+                </div>
+
+                <div class="name-list" id="nameList"></div>
+
+                <input type="hidden" id="selectedName">
+
+                <button class="btn" id="joinBtn" disabled style="margin-top: 20px;">确认加入</button>
+
+                <div class="error" id="errorMsg"></div>
+            </div>
+
+            <div id="resultSection" class="result" style="display: none;">
+                <p style="color: #11998e; margin-bottom: 10px;">恭喜！您已成功加入</p>
+                <div class="group-number" id="resultGroup"></div>
+                <div class="group-label">组</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let allPeople = [];
+        let selectedName = '';
+
+        function updateUI(data) {
+            // 更新统计
+            document.getElementById('totalCount').textContent = data.stats.total;
+            document.getElementById('groupedCount').textContent = data.stats.grouped;
+            document.getElementById('ungroupedCount').textContent = data.stats.ungrouped;
+
+            allPeople = data.people;
+
+            if (!data.settings.published) {
+                document.getElementById('waitingSection').style.display = 'block';
+                document.getElementById('joinSection').style.display = 'none';
+                document.getElementById('resultSection').style.display = 'none';
+            } else {
+                document.getElementById('waitingSection').style.display = 'none';
+                document.getElementById('joinSection').style.display = 'block';
+                renderNameList('');
+            }
+        }
+
+        function renderNameList(filter) {
+            const list = document.getElementById('nameList');
+            const filtered = allPeople.filter(p =>
+                p.name.toLowerCase().includes(filter.toLowerCase())
+            );
+
+            if (filtered.length === 0) {
+                list.innerHTML = '<div style="padding: 20px; text-align: center; color: #999;">没有找到匹配的姓名</div>';
+                return;
+            }
+
+            list.innerHTML = filtered.map(p => `
+                <div class="name-option ${p.name === selectedName ? 'selected' : ''} ${p.grouped ? 'grouped' : ''}"
+                     data-name="${p.name}"
+                     onclick="selectName('${p.name}')">
+                    ${p.name}
+                    <span class="gender ${p.gender === '男' ? 'male' : 'female'}">${p.gender}</span>
+                    ${p.grouped ? `<span class="grouped-badge">已在第${p.group}组</span>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function selectName(name) {
+            const person = allPeople.find(p => p.name === name);
+            if (person && person.grouped) {
+                showResult(person.group);
+                return;
+            }
+
+            selectedName = name;
+            document.getElementById('selectedName').value = name;
+            document.getElementById('joinBtn').disabled = false;
+            renderNameList(document.getElementById('searchInput').value);
+        }
+
+        function showResult(groupNum) {
+            document.getElementById('joinSection').style.display = 'none';
+            document.getElementById('resultSection').style.display = 'block';
+            document.getElementById('resultSection').className = 'result success';
+            document.getElementById('resultGroup').textContent = groupNum;
+        }
+
+        function showError(msg) {
+            const errorEl = document.getElementById('errorMsg');
+            errorEl.textContent = msg;
+            errorEl.classList.add('show');
+            setTimeout(() => errorEl.classList.remove('show'), 3000);
+        }
+
+        // Socket事件
+        socket.on('status_update', updateUI);
+        socket.on('connect', () => {
+            console.log('已连接到服务器');
+        });
+
+        // 搜索
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            renderNameList(e.target.value);
+        });
+
+        // 加入
+        document.getElementById('joinBtn').addEventListener('click', async () => {
+            const name = document.getElementById('selectedName').value;
+            if (!name) {
+                showError('请选择您的姓名');
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/join', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                const data = await res.json();
+
+                if (data.error) {
+                    if (data.group) {
+                        showResult(data.group);
+                    } else {
+                        showError(data.error);
+                    }
+                } else {
+                    showResult(data.group);
+                }
+            } catch (err) {
+                showError('操作失败：' + err.message);
+            }
+        });
+
+        // 初始加载
+        fetch('/api/status')
+            .then(res => res.json())
+            .then(updateUI);
+    </script>
+</body>
+</html>
